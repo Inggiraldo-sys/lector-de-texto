@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lector de Texto</title>
+<style>
+  :root {
+    --bg: #f4f3ef;
+    --panel: #ffffff;
+    --text: #1f2320;
+    --muted: #6b6f6a;
+    --accent: #3f7d5c;
+    --accent-hover: #346a4c;
+    --border: #e0ded6;
+    --shadow: 0 2px 10px rgba(0,0,0,0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17191a;
+      --panel: #212423;
+      --text: #eceeec;
+      --muted: #9aa09a;
+      --accent: #58a97e;
+      --accent-hover: #6bbd91;
+      --border: #33362f;
+      --shadow: 0 2px 10px rgba(0,0,0,0.4);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+    padding: 32px 16px;
+  }
+  .card {
+    width: 100%;
+    max-width: 720px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    padding: 28px;
+  }
+  h1 {
+    font-size: 1.4rem;
+    margin: 0 0 4px;
+  }
+  .subtitle {
+    color: var(--muted);
+    font-size: 0.9rem;
+    margin: 0 0 20px;
+  }
+  textarea {
+    width: 100%;
+    min-height: 220px;
+    resize: vertical;
+    padding: 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 1rem;
+    line-height: 1.5;
+    font-family: inherit;
+  }
+  textarea:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 18px;
+    flex-wrap: wrap;
+  }
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  button {
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 0.95rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 0.15s ease, transform 0.05s ease;
+  }
+  button:active { transform: scale(0.97); }
+  #playBtn {
+    background: var(--accent);
+    color: white;
+    padding: 12px 22px;
+  }
+  #playBtn:hover { background: var(--accent-hover); }
+  #playBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+  #stopBtn {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 12px 18px;
+  }
+  #stopBtn:hover { background: var(--bg); }
+  .speed-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 6px 6px 14px;
+    margin-left: auto;
+  }
+  .speed-group span {
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  #speedVal {
+    min-width: 42px;
+    text-align: center;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .speed-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 1.1rem;
+    justify-content: center;
+    padding: 0;
+  }
+  .speed-btn:hover { background: var(--accent); color: white; }
+  select {
+    width: 100%;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.9rem;
+  }
+  .meta-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 6px;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .status {
+    margin-top: 4px;
+  }
+  .icon { width: 18px; height: 18px; flex-shrink: 0; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Lector de texto</h1>
+    <p class="subtitle">Pega el texto, dale play y ajusta la velocidad. Funciona sin conexión, sin instalar nada.</p>
+
+    <textarea id="text" placeholder="Pega aquí el texto que quieres escuchar..."></textarea>
+
+    <div class="row">
+      <div class="controls">
+        <button id="playBtn">
+          <svg class="icon" id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          <span id="playLabel">Reproducir</span>
+        </button>
+        <button id="stopBtn">
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+          Detener
+        </button>
+      </div>
+
+      <div class="speed-group">
+        <span>Velocidad</span>
+        <button class="speed-btn" id="slower">–</button>
+        <span id="speedVal">1.0x</span>
+        <button class="speed-btn" id="faster">+</button>
+      </div>
+    </div>
+
+    <select id="voiceSelect"></select>
+
+    <div class="meta-row">
+      <span id="status">Listo.</span>
+      <span id="charCount">0 caracteres</span>
+    </div>
+  </div>
+
+<script>
+(function() {
+  const textEl = document.getElementById('text');
+  const playBtn = document.getElementById('playBtn');
+  const playIcon = document.getElementById('playIcon');
+  const playLabel = document.getElementById('playLabel');
+  const stopBtn = document.getElementById('stopBtn');
+  const slowerBtn = document.getElementById('slower');
+  const fasterBtn = document.getElementById('faster');
+  const speedVal = document.getElementById('speedVal');
+  const voiceSelect = document.getElementById('voiceSelect');
+  const statusEl = document.getElementById('status');
+  const charCount = document.getElementById('charCount');
+
+  const synth = window.speechSynthesis;
+  let utterance = null;
+  let voices = [];
+  let rate = 1.0;
+  let isPaused = false;
+
+  const ICON_PLAY = '<path d="M8 5v14l11-7z"/>';
+  const ICON_PAUSE = '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
+
+  try {
+    const savedRate = localStorage.getItem('lector_rate');
+    if (savedRate) rate = parseFloat(savedRate);
+  } catch (e) {}
+  speedVal.textContent = rate.toFixed(1) + 'x';
+
+  function populateVoices() {
+    voices = synth.getVoices();
+    if (!voices.length) return;
+    const savedVoice = (function() {
+      try { return localStorage.getItem('lector_voice'); } catch (e) { return null; }
+    })();
+
+    voiceSelect.innerHTML = '';
+    const esVoices = voices.filter(v => v.lang.toLowerCase().startsWith('es'));
+    const otherVoices = voices.filter(v => !v.lang.toLowerCase().startsWith('es'));
+    const ordered = [...esVoices, ...otherVoices];
+
+    ordered.forEach((v, i) => {
+      const opt = document.createElement('option');
+      opt.value = v.name;
+      opt.textContent = `${v.name} (${v.lang})`;
+      voiceSelect.appendChild(opt);
+    });
+
+    if (savedVoice && ordered.some(v => v.name === savedVoice)) {
+      voiceSelect.value = savedVoice;
+    } else if (esVoices.length) {
+      voiceSelect.value = esVoices[0].name;
+    }
+  }
+
+  populateVoices();
+  if (synth.onvoiceschanged !== undefined) {
+    synth.onvoiceschanged = populateVoices;
+  }
+
+  voiceSelect.addEventListener('change', () => {
+    try { localStorage.setItem('lector_voice', voiceSelect.value); } catch (e) {}
+  });
+
+  textEl.addEventListener('input', () => {
+    charCount.textContent = textEl.value.length + ' caracteres';
+  });
+
+  function setSpeed(newRate) {
+    rate = Math.min(3, Math.max(0.5, Math.round(newRate * 10) / 10));
+    speedVal.textContent = rate.toFixed(1) + 'x';
+    try { localStorage.setItem('lector_rate', rate); } catch (e) {}
+    if (utterance && synth.speaking) {
+      utterance.rate = rate;
+    }
+  }
+
+  slowerBtn.addEventListener('click', () => setSpeed(rate - 0.1));
+  fasterBtn.addEventListener('click', () => setSpeed(rate + 0.1));
+
+  function setPlayingUI(playing) {
+    playIcon.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+    playLabel.textContent = playing ? 'Pausar' : (isPaused ? 'Reanudar' : 'Reproducir');
+  }
+
+  function speak() {
+    const text = textEl.value.trim();
+    if (!text) {
+      statusEl.textContent = 'Pega algún texto primero.';
+      return;
+    }
+
+    synth.cancel();
+
+    utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = rate;
+    const selectedVoice = voices.find(v => v.name === voiceSelect.value);
+    if (selectedVoice) utterance.voice = selectedVoice;
+
+    utterance.onstart = () => {
+      isPaused = false;
+      setPlayingUI(true);
+      statusEl.textContent = 'Leyendo...';
+    };
+    utterance.onend = () => {
+      setPlayingUI(false);
+      isPaused = false;
+      statusEl.textContent = 'Terminado.';
+    };
+    utterance.onerror = () => {
+      setPlayingUI(false);
+      statusEl.textContent = 'Ocurrió un error al leer.';
+    };
+    utterance.onpause = () => {
+      setPlayingUI(false);
+      statusEl.textContent = 'En pausa.';
+    };
+    utterance.onresume = () => {
+      setPlayingUI(true);
+      statusEl.textContent = 'Leyendo...';
+    };
+
+    synth.speak(utterance);
+  }
+
+  playBtn.addEventListener('click', () => {
+    if (synth.speaking && !synth.paused) {
+      synth.pause();
+      isPaused = true;
+    } else if (synth.paused) {
+      synth.resume();
+      isPaused = false;
+    } else {
+      speak();
+    }
+  });
+
+  stopBtn.addEventListener('click', () => {
+    synth.cancel();
+    isPaused = false;
+    setPlayingUI(false);
+    statusEl.textContent = 'Detenido.';
+  });
+
+  charCount.textContent = '0 caracteres';
+})();
+</script>
+</body>
+</html>
