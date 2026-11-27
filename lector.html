@@ -97,12 +97,19 @@
     transition: background 0.15s ease, transform 0.05s ease;
   }
   button:active { transform: scale(0.97); }
-  #playBtn {
+  #pasteBtn {
     background: var(--accent);
     color: white;
     padding: 12px 22px;
   }
-  #playBtn:hover { background: var(--accent-hover); }
+  #pasteBtn:hover { background: var(--accent-hover); }
+  #playBtn {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 12px 18px;
+  }
+  #playBtn:hover { background: var(--bg); }
   #playBtn:disabled { opacity: 0.5; cursor: not-allowed; }
   #stopBtn {
     background: transparent;
@@ -111,6 +118,21 @@
     padding: 12px 18px;
   }
   #stopBtn:hover { background: var(--bg); }
+  #clearBtn {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 12px 18px;
+  }
+  #clearBtn:hover { background: var(--bg); }
+  #imageBtn {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 12px 18px;
+  }
+  #imageBtn:hover { background: var(--bg); }
+  #imageBtn:disabled { opacity: 0.5; cursor: not-allowed; }
   .speed-group {
     display: flex;
     align-items: center;
@@ -176,6 +198,10 @@
 
     <div class="row">
       <div class="controls">
+        <button id="pasteBtn">
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 16H5V5h2v3h10V5h2v14z"/></svg>
+          Pegar y reproducir
+        </button>
         <button id="playBtn">
           <svg class="icon" id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
           <span id="playLabel">Reproducir</span>
@@ -184,6 +210,15 @@
           <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
           Detener
         </button>
+        <button id="clearBtn">
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M6 7h12l-1 14H7L6 7zm3-3h6l1 2H8l1-2z"/></svg>
+          Limpiar
+        </button>
+        <button id="imageBtn">
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
+          Imagen a texto
+        </button>
+        <input type="file" id="imageInput" accept="image/*" style="display:none">
       </div>
 
       <div class="speed-group">
@@ -202,13 +237,18 @@
     </div>
   </div>
 
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 (function() {
   const textEl = document.getElementById('text');
+  const pasteBtn = document.getElementById('pasteBtn');
   const playBtn = document.getElementById('playBtn');
   const playIcon = document.getElementById('playIcon');
   const playLabel = document.getElementById('playLabel');
   const stopBtn = document.getElementById('stopBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const imageBtn = document.getElementById('imageBtn');
+  const imageInput = document.getElementById('imageInput');
   const slowerBtn = document.getElementById('slower');
   const fasterBtn = document.getElementById('faster');
   const speedVal = document.getElementById('speedVal');
@@ -252,8 +292,14 @@
 
     if (savedVoice && ordered.some(v => v.name === savedVoice)) {
       voiceSelect.value = savedVoice;
-    } else if (esVoices.length) {
-      voiceSelect.value = esVoices[0].name;
+    } else {
+      const sabina = esVoices.find(v => v.name === 'Microsoft Sabina') ||
+                      esVoices.find(v => v.name.toLowerCase().includes('sabina'));
+      if (sabina) {
+        voiceSelect.value = sabina.name;
+      } else if (esVoices.length) {
+        voiceSelect.value = esVoices[0].name;
+      }
     }
   }
 
@@ -288,7 +334,10 @@
   }
 
   function speak() {
-    const text = textEl.value.trim();
+    const caret = textEl.selectionStart || 0;
+    let start = textEl.value.slice(caret).trim() ? caret : 0;
+    while (start > 0 && !/\s/.test(textEl.value[start - 1])) start--;
+    const text = textEl.value.slice(start).trim();
     if (!text) {
       statusEl.textContent = 'Pega algún texto primero.';
       return;
@@ -296,36 +345,64 @@
 
     synth.cancel();
 
-    utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = rate;
+    const u = new SpeechSynthesisUtterance(text);
+    utterance = u;
+    u.rate = rate;
     const selectedVoice = voices.find(v => v.name === voiceSelect.value);
-    if (selectedVoice) utterance.voice = selectedVoice;
+    if (selectedVoice) u.voice = selectedVoice;
 
-    utterance.onstart = () => {
+    u.onstart = () => {
+      if (utterance !== u) return;
       isPaused = false;
       setPlayingUI(true);
       statusEl.textContent = 'Leyendo...';
     };
-    utterance.onend = () => {
+    u.onend = () => {
+      if (utterance !== u) return;
       setPlayingUI(false);
       isPaused = false;
       statusEl.textContent = 'Terminado.';
     };
-    utterance.onerror = () => {
+    u.onerror = (e) => {
+      if (utterance !== u || e.error === 'canceled' || e.error === 'interrupted') return;
       setPlayingUI(false);
       statusEl.textContent = 'Ocurrió un error al leer.';
     };
-    utterance.onpause = () => {
+    u.onpause = () => {
+      if (utterance !== u) return;
       setPlayingUI(false);
       statusEl.textContent = 'En pausa.';
     };
-    utterance.onresume = () => {
+    u.onresume = () => {
+      if (utterance !== u) return;
       setPlayingUI(true);
       statusEl.textContent = 'Leyendo...';
     };
 
-    synth.speak(utterance);
+    synth.speak(u);
   }
+
+  textEl.addEventListener('click', () => {
+    if (textEl.selectionStart === textEl.selectionEnd && (synth.speaking || synth.paused)) {
+      speak();
+    }
+  });
+
+  pasteBtn.addEventListener('click', async () => {
+    try {
+      const clipText = await navigator.clipboard.readText();
+      if (!clipText || !clipText.trim()) {
+        statusEl.textContent = 'El portapapeles está vacío.';
+        return;
+      }
+      textEl.value = clipText;
+      textEl.setSelectionRange(0, 0);
+      charCount.textContent = textEl.value.length + ' caracteres';
+      speak();
+    } catch (e) {
+      statusEl.textContent = 'No se pudo leer el portapapeles. Pégalo con Ctrl+V y dale Reproducir.';
+    }
+  });
 
   playBtn.addEventListener('click', () => {
     if (synth.speaking && !synth.paused) {
@@ -344,6 +421,64 @@
     isPaused = false;
     setPlayingUI(false);
     statusEl.textContent = 'Detenido.';
+  });
+
+  clearBtn.addEventListener('click', () => {
+    synth.cancel();
+    isPaused = false;
+    setPlayingUI(false);
+    textEl.value = '';
+    charCount.textContent = '0 caracteres';
+    statusEl.textContent = 'Listo.';
+    textEl.focus();
+  });
+
+  async function runOcr(imageSource) {
+    imageBtn.disabled = true;
+    statusEl.textContent = 'Leyendo imagen...';
+    try {
+      const result = await Tesseract.recognize(imageSource, 'spa', {
+        logger: (m) => {
+          if (m.status === 'recognizing text') {
+            statusEl.textContent = `Leyendo imagen... ${Math.round(m.progress * 100)}%`;
+          }
+        }
+      });
+      const recognized = result.data.text.trim();
+      if (!recognized) {
+        statusEl.textContent = 'No se encontró texto en la imagen.';
+        return;
+      }
+      textEl.value = recognized;
+      textEl.setSelectionRange(0, 0);
+      charCount.textContent = textEl.value.length + ' caracteres';
+      statusEl.textContent = 'Texto extraído. Revísalo y dale Reproducir.';
+    } catch (e) {
+      statusEl.textContent = 'No se pudo leer el texto de la imagen.';
+    } finally {
+      imageBtn.disabled = false;
+    }
+  }
+
+  imageBtn.addEventListener('click', async () => {
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const imgType = item.types.find((t) => t.startsWith('image/'));
+        if (imgType) {
+          const blob = await item.getType(imgType);
+          runOcr(blob);
+          return;
+        }
+      }
+    } catch (e) {}
+    imageInput.click();
+  });
+
+  imageInput.addEventListener('change', () => {
+    const file = imageInput.files[0];
+    if (file) runOcr(file);
+    imageInput.value = '';
   });
 
   charCount.textContent = '0 caracteres';
